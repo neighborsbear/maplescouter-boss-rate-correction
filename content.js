@@ -137,7 +137,8 @@ function createToggleButton() {
   });
 
   const dateLabel = document.createElement('span');
-  dateLabel.innerText = '2026년 11월 18일 기준';
+  dateLabel.id = 'scouter-date-label';
+  dateLabel.innerText = getSeasonLabel();
   Object.assign(dateLabel.style, {
     fontSize: '11px',
     color: '#9ca3af',
@@ -232,21 +233,12 @@ function checkAndGetJob() {
   return parts[1].trim();
 }
 
-// 3. 시즌별(6기 우선 -> 5기 fallback) Q3 조회 및 선형 보간 함수
+// 3. 시즌별(최신 기수 우선 -> 직전 기수 fallback) Q3 조회 및 선형 보간 함수
+// seasonTables 는 ranking.js 에서 관리
 function getJobQ3AtTier(tierName, jobName) {
-  if (
-    typeof season6Data !== "undefined" &&
-    season6Data[tierName] &&
-    season6Data[tierName][jobName]
-  ) {
-    return season6Data[tierName][jobName].q3;
-  }
-  if (
-    typeof season5Data !== "undefined" &&
-    season5Data[tierName] &&
-    season5Data[tierName][jobName]
-  ) {
-    return season5Data[tierName][jobName].q3;
+  for (const table of seasonTables) {
+    const tier = table.tiers[tierName];
+    if (tier && tier[jobName]) return tier[jobName];
   }
   return null;
 }
@@ -534,3 +526,10 @@ new MutationObserver(() => {
 
 // 최초 로드 시 실행
 createToggleButton();
+
+// 연무장 랭킹 데이터 로드 (캐시 -> API 갱신). 갱신되면 라벨/카드 다시 계산
+loadSeasonTables(() => {
+  const label = document.getElementById('scouter-date-label');
+  if (label) label.innerText = getSeasonLabel();
+  modifyBossCards();
+});

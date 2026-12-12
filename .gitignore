@@ -5,3 +5,5 @@ __pycache__/
 *.crx
 *.pem
 .claude/settings.local.json
+*.har
+tools/update.log
