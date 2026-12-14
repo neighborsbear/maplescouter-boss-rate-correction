@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "환산 보스배율 보정",
-  "version": "1.4",
+  "version": "1.5",
   "description": "환산 주스탯 사이트의 보스배율을 직업별 체급에 맞게 보정합니다.",
   "background": {
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "환산 보스배율 보정"
+    "default_title": "환산 보스배율 보정",
+    "default_popup": "popup.html"
   },
   "permissions": [
     "activeTab",

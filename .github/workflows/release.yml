@@ -1,0 +1,54 @@
+name: Release
+
+# main에 manifest.json의 version이 바뀐 커밋이 올라오면
+# 확장 ZIP을 만들어 GitHub 릴리스(v<version>)로 게시한다.
+# 확장 프로그램은 이 릴리스를 보고 새 버전 알림을 띄운다.
+on:
+  push:
+    branches: [main]
+    paths: [manifest.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: v
+        run: |
+          version=$(jq -r .version manifest.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Build ZIP
+        if: steps.v.outputs.exists == 'false'
+        run: |
+          name="환산 보스배율 보정"
+          mkdir -p "dist/$name"
+          rsync -a --exclude .git --exclude .github --exclude dist --exclude CLAUDE.md \
+            --exclude .gitignore --exclude .gitattributes --exclude convert_data.py ./ "dist/$name/"
+          # GitHub은 첨부 파일 이름의 한글을 지우므로 ZIP 이름은 영문으로 한다(안의 폴더 이름은 한글 유지).
+          (cd dist && zip -qr "maplescouter-boss-rate-correction-${{ steps.v.outputs.version }}.zip" "$name")
+
+      - name: Publish release
+        if: steps.v.outputs.exists == 'false'
+        run: |
+          gh release create "v${{ steps.v.outputs.version }}" dist/*.zip \
+            --title "환산 보스배율 보정 v${{ steps.v.outputs.version }}" \
+            --notes "**업데이트 방법**: 아래 ZIP을 받아 압축을 풀고, 기존 확장 폴더의 파일을 덮어쓴 뒤 chrome://extensions 에서 새로고침(↻)을 누르세요. 설정은 유지됩니다.
+
+          **처음 설치**: ZIP을 풀고 chrome://extensions → 개발자 모드 켜기 → \"압축해제된 확장 프로그램을 로드합니다\" → 압축을 푼 폴더 선택." \
+            --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

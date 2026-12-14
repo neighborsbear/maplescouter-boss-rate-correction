@@ -3,7 +3,7 @@
 maplescouter.com(환산 주스탯) 결과 페이지의 보스 카드 퍼센트/상태를 직업별 체급(Q3 환산값)에 맞게 보정해 덮어 보여주는 콘텐츠 스크립트 확장.
 
 ## 파일 구성
-- `manifest.json` — MV3. `https://maplescouter.com/*`에 `data.js → bossData.js → seasonInfo.js → ranking.js → content.js` 순서로 주입 (전역 공유, 순서 중요). 권한: `activeTab`, `storage`.
+- `manifest.json` — MV3. `https://maplescouter.com/*`에 `data.js → bossData.js → seasonInfo.js → ranking.js → content.js` 순서로 주입 (전역 공유, 순서 중요). 권한: `activeTab`, `storage`, `alarms`. 백그라운드 `background.js`, 팝업 `popup.html`.
 - `ranking.js` — 연무장 랭킹 API에서 직업별 Q3 자동 계산 + `chrome.storage.local`의 `rankingCache`에 12시간 캐시. 전역 `seasonTables = [{ period, tiers: { "9만": { 직업: q3 } } }]` (최신 기수 먼저, 최근 2개 기수). 실패 시 캐시 → `data.js` 정적 값 fallback.
   - API: `GET https://api.maplescouter.com/api/ranking/battle/seasons` (`{ seasons: [{period, count}], defaultPeriod }`), `GET .../battle?season=N` (캐릭터별 `class`, `dps9`~`dps14`, `trusted`, `overcycle`, `invalid` …). 헤더 `api-key` 필요(사이트 프론트 공개 키, 바뀌면 fallback으로 동작).
   - 계산 규칙(사이트 화면과 5기 288/288 일치 확인): `trusted && !overcycle && !invalid` 기록만, 직업별 선형 보간 Q3(`(n-1)*0.75`, 엑셀 QUARTILE.INC), 반올림. 단위 억.
@@ -37,9 +37,10 @@ maplescouter.com(환산 주스탯) 결과 페이지의 보스 카드 퍼센트/�
 - 환경: Node v26 (`G:\tool\nodejs`), Python 3.10. 수정 후 문법 확인: `node --check content.js` (data.js, bossData.js도 동일).
 - 버전 올릴 땐 `manifest.json`의 `version` 수정.
 
-## 자동 업데이트 (git pull 방식)
-- `tools/update.ps1`: `git pull --ff-only` (로컬 수정 있으면 실패하고 건드리지 않음). 갱신/실패 시 `tools/update.log` 기록.
-- `tools/install-autoupdate.ps1`: 작업 스케줄러에 "환산 보스배율 보정 자동 업데이트" 등록 (로그온 시 + 1시간마다). `-Uninstall`로 해제. ps1 파일은 **UTF-8 BOM 필수** (PS 5.1이 BOM 없으면 한글 깨짐).
-- `background.js`(서비스 워커, 30분 주기 `chrome.alarms`): 디스크의 `manifest.json` 버전 ≠ 실행 중 버전이면 `chrome.runtime.reload()`. GitHub raw `main/manifest.json` 버전이 더 높으면 아이콘에 `NEW` 뱃지.
-- **배포 규칙: main에 push할 때마다 `manifest.json` version을 올릴 것.** 안 올리면 pull은 돼도 확장이 재로드되지 않음 (콘텐츠 스크립트 변경은 재로드 전까지 반영 안 됨).
+## 배포 / 업데이트 알림 (ReAnime-Subtitle-Linker와 같은 방식)
+- 사용자는 GitHub 릴리스 ZIP을 받아 압축해제 설치. Chrome이 자동 갱신하지 못하므로 확장이 새 버전을 **알리기만** 함.
+- `.github/workflows/release.yml`: main에 `manifest.json`이 바뀐 커밋이 push되면 `v<version>` 릴리스가 없을 때만 폴더(`.git`, `.github`, `CLAUDE.md`, `.gitignore`, `.gitattributes`, `convert_data.py` 제외)를 `환산 보스배율 보정/` 폴더로 묶어 `maplescouter-boss-rate-correction-<버전>.zip`(영문, GitHub이 첨부 이름 한글 삭제) 릴리스 생성.
+- `update-check.js`: `api.github.com/repos/<repo>/releases/latest` 확인 → `chrome.storage.local`의 `updateInfo`(`current`, `latest`, `available`, `page`, `download`) 저장 + 아이콘 `NEW` 배지. `background.js`(classic 서비스 워커, `importScripts`)가 시작 시 + 6시간마다 실행, `popup.html`에서도 사용.
+- 알림 표시: 팝업(`popup.html`/`popup.js`) 배너(ZIP 다운로드·변경 내역 링크), 결과 페이지 기준 라벨 아래 `#scouter-update-link`(content.js `syncUpdateNotice`, `storage.onChanged`로 갱신).
+- **배포 규칙: 사용자에게 내보낼 변경은 `manifest.json` version을 올려 push.** 버전이 안 바뀌면 릴리스도 알림도 생기지 않음.
 - GitHub: `neighborsbear/maplescouter-boss-rate-correction` (public, 브랜치 main).

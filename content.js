@@ -147,11 +147,60 @@ function createToggleButton() {
     textShadow: '0 1px 2px rgba(0,0,0,0.5)'
   });
 
+  // 새 버전 알림 링크 (background.js 가 GitHub 릴리스 확인 후 storage 의 updateInfo 에 기록)
+  const updateLink = document.createElement('a');
+  updateLink.id = 'scouter-update-link';
+  updateLink.target = '_blank';
+  updateLink.rel = 'noopener noreferrer';
+  Object.assign(updateLink.style, {
+    display: 'none',
+    fontSize: '11px',
+    color: '#fbbf24',
+    fontWeight: '600',
+    marginRight: '4px',
+    textDecoration: 'underline',
+    textShadow: '0 1px 2px rgba(0,0,0,0.5)'
+  });
+
   row.appendChild(btn95);
   row.appendChild(btn);
   container.appendChild(row);
   container.appendChild(dateLabel);
+  container.appendChild(updateLink);
   document.body.appendChild(container);
+  syncUpdateNotice();
+}
+
+function syncUpdateNotice() {
+  if (!isStorageAvailable()) return;
+  try {
+    chrome.storage.local.get(['updateInfo'], (result) => {
+      if (chrome.runtime && chrome.runtime.lastError) return;
+      const link = document.getElementById('scouter-update-link');
+      if (!link) return;
+      const info = result && result.updateInfo;
+      if (info && info.available) {
+        link.href = info.page || 'https://github.com/neighborsbear/maplescouter-boss-rate-correction/releases/latest';
+        link.innerText = `새 버전 v${info.latest} 업데이트 ↗`;
+        link.title = 'ZIP을 받아 기존 확장 폴더에 덮어쓴 뒤 chrome://extensions 에서 새로고침';
+        link.style.display = '';
+      } else {
+        link.style.display = 'none';
+      }
+    });
+  } catch (e) {
+    // 확장 재로드 후 무효 컨텍스트 예외 무시
+  }
+}
+
+if (isStorageAvailable()) {
+  try {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes.updateInfo) syncUpdateNotice();
+    });
+  } catch (e) {
+    // 무시
+  }
 }
 
 // 95 원형 버튼 UI 스타일 업데이트 함수
