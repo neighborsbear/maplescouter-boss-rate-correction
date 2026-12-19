@@ -5,9 +5,8 @@ const RANKING_API_BASE = 'https://api.maplescouter.com/api/ranking/battle';
 // maplescouter 프론트엔드가 쓰는 공개 키. 사이트가 바꾸면 자동 수집이 실패하고 fallback으로 동작함
 const RANKING_API_KEY = '01ce8bc7-43a0-4122-ae05-e23f07640b9c';
 const RANKING_CACHE_KEY = 'rankingCache';
-const RANKING_CACHE_VERSION = 1;
+const RANKING_CACHE_VERSION = 2; // 2: 최신 2개 기수만 담겨 기준 직업이 빠질 수 있던 v1 캐시 폐기
 const RANKING_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
-const RANKING_SEASON_COUNT = 2; // 최신 기수 + 직전 기수 (직업이 없으면 직전 기수로 fallback)
 const TIER_NUMBERS = [9, 10, 11, 12, 13, 14];
 
 // 우선순위 순서의 시즌 테이블: [{ period, tiers: { "9만": { 직업: q3 } } }]
@@ -61,6 +60,20 @@ function computeTierQ3(records) {
   return tiers;
 }
 
+// 기수마다 일부 직업만 기록이 있으므로(6기에는 기준 직업인 스트라이커도 없음), 내장 데이터의 모든 직업이 채워졌는지 확인
+function coversAllJobs(tables) {
+  return buildStaticSeasonTables().every(ref =>
+    Object.entries(ref.tiers).every(([tier, jobs]) =>
+      Object.keys(jobs).every(job => tables.some(t => t.tiers[tier] && t.tiers[tier][job]))));
+}
+
+// 받은 기수에 없는 내장 기수를 뒤에 붙여, 어떤 경우에도 직업 값이 비지 않게 함
+function withStaticFallback(tables) {
+  const have = new Set(tables.map(t => t.period));
+  return tables.concat(buildStaticSeasonTables().filter(t => !have.has(t.period)))
+    .sort((a, b) => b.period - a.period);
+}
+
 async function fetchRankingJson(url) {
   const res = await fetch(url, { headers: { 'api-key': RANKING_API_KEY } });
   if (!res.ok) throw new Error(`HTTP ${res.status} ${url}`);
@@ -72,8 +85,7 @@ async function fetchLiveSeasonTables() {
   const periods = (info.seasons || [])
     .filter(s => s && s.count > 0)
     .map(s => s.period)
-    .sort((a, b) => b - a)
-    .slice(0, RANKING_SEASON_COUNT);
+    .sort((a, b) => b - a);
   if (periods.length === 0) throw new Error('no seasons with data');
 
   const tables = [];
@@ -81,6 +93,7 @@ async function fetchLiveSeasonTables() {
     const records = await fetchRankingJson(`${RANKING_API_BASE}?season=${period}`);
     if (!Array.isArray(records)) throw new Error(`bad response for season ${period}`);
     tables.push({ period, tiers: computeTierQ3(records) });
+    if (coversAllJobs(tables)) break;
   }
   return tables;
 }
@@ -108,14 +121,14 @@ function writeRankingCache(tables) {
 async function loadSeasonTables(onUpdate) {
   const cache = await readRankingCache();
   if (cache) {
-    seasonTables = cache.tables;
+    seasonTables = withStaticFallback(cache.tables);
     seasonSource = 'cache';
     onUpdate && onUpdate();
     if (Date.now() - cache.fetchedAt < RANKING_CACHE_TTL_MS) return;
   }
   try {
     const tables = await fetchLiveSeasonTables();
-    seasonTables = tables;
+    seasonTables = withStaticFallback(tables);
     seasonSource = 'live';
     writeRankingCache(tables);
     onUpdate && onUpdate();

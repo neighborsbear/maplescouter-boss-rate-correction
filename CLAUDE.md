@@ -4,7 +4,7 @@ maplescouter.com(환산 주스탯) 결과 페이지의 보스 카드 퍼센트/�
 
 ## 파일 구성
 - `manifest.json` — MV3. `https://maplescouter.com/*`에 `data.js → bossData.js → seasonInfo.js → ranking.js → content.js` 순서로 주입 (전역 공유, 순서 중요). 권한: `activeTab`, `storage`, `alarms`. 백그라운드 `background.js`, 팝업 `popup.html`.
-- `ranking.js` — 연무장 랭킹 API에서 직업별 Q3 자동 계산 + `chrome.storage.local`의 `rankingCache`에 12시간 캐시. 전역 `seasonTables = [{ period, tiers: { "9만": { 직업: q3 } } }]` (최신 기수 먼저, 최근 2개 기수). 실패 시 캐시 → `data.js` 정적 값 fallback.
+- `ranking.js` — 연무장 랭킹 API에서 직업별 Q3 자동 계산 + `chrome.storage.local`의 `rankingCache`에 12시간 캐시. 전역 `seasonTables = [{ period, tiers: { "9만": { 직업: q3 } } }]` (최신 기수 먼저. 모든 직업이 채워질 때까지 이전 기수를 이어서 받고, 없는 내장 기수는 뒤에 붙임. 기수마다 일부 직업만 있어 기수 개수를 고정하면 안 됨: 6기에는 기준 직업 스트라이커가 없어 7+6기만 쓰면 보정 전체가 멈춤). 실패 시 캐시 → `data.js` 정적 값 fallback.
   - API: `GET https://api.maplescouter.com/api/ranking/battle/seasons` (`{ seasons: [{period, count}], defaultPeriod }`), `GET .../battle?season=N` (캐릭터별 `class`, `dps9`~`dps14`, `trusted`, `overcycle`, `invalid` …). 헤더 `api-key` 필요(사이트 프론트 공개 키, 바뀌면 fallback으로 동작).
   - 계산 규칙(사이트 화면과 5기 288/288 일치 확인): `trusted && !overcycle && !invalid` 기록만, 직업별 선형 보간 Q3(`(n-1)*0.75`, 엑셀 QUARTILE.INC), 반올림. 단위 억.
   - `api.maplescouter.com`은 CORS로 `https://maplescouter.com` origin 허용 → 콘텐츠 스크립트에서 바로 fetch (host_permissions 불필요). 직접 curl은 Cloudflare 403.
